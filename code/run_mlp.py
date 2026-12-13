@@ -76,7 +76,7 @@ def main() -> None:
     base_name = f"b{config.batch_size}_w{config.window}_e{config.num_epochs}"
 
     for idx, loss in enumerate(LOSSES, start=1):
-        print(f"Training model {idx} ({loss}) of {len(LOSSES)}")
+        print(f"Training model {idx} ({loss}) of {len(LOSSES)}", flush=True)
         train_model(
             model=models[loss],
             train_data_loader=train_loader,

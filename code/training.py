@@ -11,6 +11,13 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 
+try:
+    from ss_loss_functions import ARLoss, ReturnLoss, SharpeLoss, VolLoss
+    from u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU, neg_sharpe
+except ImportError:
+    from .ss_loss_functions import ARLoss, ReturnLoss, SharpeLoss, VolLoss
+    from .u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU, neg_sharpe
+
 
 LOSSES = ["sharpe", "sharpe_u", "creturn", "creturn_u", "vol", "vol_u", "areturn", "areturn_u"]
 
@@ -66,84 +73,106 @@ def make_deterministic(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-    torch.use_deterministic_algorithms(True)
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+    if hasattr(torch, "tpu") and hasattr(torch.tpu, "manual_seed_all"):
+        try:
+            torch.tpu.manual_seed_all(seed)
+        except Exception:
+            pass
+    try:
+        torch.use_deterministic_algorithms(True)
+    except Exception:
+        pass
 
 
-def select_device() -> torch.device:
+def is_colab_environment() -> bool:
+    """Return True if executing inside Google Colab."""
+    return (
+        os.path.exists("/content")
+        or "COLAB_GPU" in os.environ
+        or "COLAB_RELEASE_TAG" in os.environ
+        or "TBE_CREDS_ADDR" in os.environ
+        or "TPU_NAME" in os.environ
+        or "PJRT_DEVICE" in os.environ
+    )
+
+
+def get_tpu_device() -> torch.device | None:
+    """Detect and return torch.device('tpu') in Google Colab."""
+    if not is_colab_environment():
+        return None
+
+    try:
+        import torch_tpu  # noqa: F401
+    except ImportError:
+        pass
+
+    try:
+        dev = torch.device("tpu")
+        _ = torch.tensor(1.0, device=dev)
+        return dev
+    except Exception:
+        pass
+
+    return None
+
+
+def select_device(preferred: str | None = None) -> torch.device:
+    """Select compute device: TPU (Colab only), CUDA, MPS, or CPU.
+
+    Can be explicitly controlled via the `preferred` parameter or the `DEVICE`
+    environment variable (e.g. 'tpu', 'xla', 'cuda', 'gpu', 'mps', 'cpu').
+
+    Selection rules:
+    1. TPU: only considered when running inside Google Colab (or explicitly requested)
+    2. CUDA: selected when an NVIDIA GPU is available
+    3. MPS: selected on Apple Silicon locally
+    4. CPU: fallback when no accelerator is available
+    """
+    target = (preferred or os.environ.get("DEVICE", "")).strip().lower()
+
+    if target in ("tpu", "xla"):
+        tpu_dev = get_tpu_device()
+        if tpu_dev is not None:
+            return tpu_dev
+        print("Warning: TPU requested but not available. Falling back to auto-detection.")
+
+    elif target in ("cuda", "gpu"):
+        if torch.cuda.is_available():
+            return torch.device("cuda")
+        print("Warning: CUDA requested but not available. Falling back to auto-detection.")
+
+    elif target == "mps":
+        if torch.backends.mps.is_available():
+            torch.mps.set_per_process_memory_fraction(0.0)
+            return torch.device("mps")
+        print("Warning: MPS requested but not available. Falling back to auto-detection.")
+
+    elif target == "cpu":
+        return torch.device("cpu")
+
+    # Auto-detection hierarchy:
+    # 1. TPU only if in Colab
+    if is_colab_environment():
+        tpu_dev = get_tpu_device()
+        if tpu_dev is not None:
+            return tpu_dev
+
+    # 2. CUDA (NVIDIA GPU)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+
+    # 3. MPS (Apple Silicon local)
     if torch.backends.mps.is_available():
         torch.mps.set_per_process_memory_fraction(0.0)
         return torch.device("mps")
-    if torch.cuda.is_available():
-        return torch.device("cuda")
+
+    # 4. CPU (fallback)
     return torch.device("cpu")
-
-
-def neg_sharpe(portfolio: torch.Tensor) -> torch.Tensor:
-    return -torch.mean(portfolio) / torch.std(portfolio)
-
-
-class SharpeLoss(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        outputs_ben = torch.ones_like(portfolio)
-        outputs_ben = torch.softmax(outputs_ben, dim=-1)
-        portfolio_ben = outputs_ben * future_rets
-        return neg_sharpe(portfolio) - neg_sharpe(portfolio_ben)
-
-
-class SharpeLossU(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        return neg_sharpe(portfolio)
-
-
-class ReturnLoss(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        outputs_ben = torch.ones_like(portfolio)
-        outputs_ben = torch.softmax(outputs_ben, dim=-1)
-        portfolio_ben = outputs_ben * future_rets
-        return torch.sum(portfolio_ben) - torch.sum(portfolio)
-
-
-class ReturnLossU(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        return -torch.sum(portfolio)
-
-
-class VolLoss(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        outputs_ben = torch.ones_like(portfolio)
-        outputs_ben = torch.softmax(outputs_ben, dim=-1)
-        portfolio_ben = outputs_ben * future_rets
-        return torch.std(portfolio) - torch.std(portfolio_ben)
-
-
-class VolLossU(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        return torch.std(portfolio)
-
-
-class ARLoss(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        outputs_ben = torch.ones_like(portfolio)
-        outputs_ben = torch.softmax(outputs_ben, dim=-1)
-        portfolio_ben = outputs_ben * future_rets
-        return torch.mean(portfolio_ben) - torch.mean(portfolio)
-
-
-class ARLossU(nn.Module):
-    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
-        portfolio = outputs_prev * future_rets
-        return -torch.mean(portfolio)
 
 
 def get_loss(criterion: str) -> nn.Module:
@@ -203,6 +232,12 @@ def train_model(
             loss = loss_fn(out, batch_y.to(device))
             loss.backward()
             optimizer.step()
+            if getattr(device, "type", "") == "xla":
+                try:
+                    import torch_xla.core.xla_model as xm
+                    xm.mark_step()
+                except Exception:
+                    pass
             train_epoch_loss.append(loss.item())
 
         model.eval()
@@ -210,6 +245,12 @@ def train_model(
             for batch_x, batch_y in val_data_loader:
                 out = model(batch_x.to(device))
                 loss = loss_fn(out, batch_y.to(device))
+                if getattr(device, "type", "") == "xla":
+                    try:
+                        import torch_xla.core.xla_model as xm
+                        xm.mark_step()
+                    except Exception:
+                        pass
                 val_epoch_loss.append(loss.item())
 
         train_epoch = float(np.mean(train_epoch_loss))
@@ -218,11 +259,12 @@ def train_model(
         train_loss.append(train_epoch)
         val_loss.append(val_epoch)
 
-        if config.verbose:
+        if config.verbose or (epoch + 1) % 25 == 0 or (epoch + 1) == config.num_epochs:
             print(
                 f"Epoch {epoch + 1}/{config.num_epochs}, "
                 f"Train loss ({criterion}): {train_epoch:.4f}, "
-                f"Validation loss ({criterion}): {val_epoch:.4f}"
+                f"Validation loss ({criterion}): {val_epoch:.4f}",
+                flush=True,
             )
 
         if config.early_stopping:
