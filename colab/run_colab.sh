@@ -259,19 +259,19 @@ if [[ "$DOWNLOAD_RESULTS" == true ]]; then
     echo -e "\n=== [$(date +'%T')] 6. Archiving and downloading results & session log ==="
     T0=$(date +%s)
     REMOTE_ZIP="/content/results_${EXPERIMENT}_$(date +%Y%m%d_%H%M%S).zip"
-    LOCAL_DEST="$REPO_ROOT/results"
-    mkdir -p "$LOCAL_DEST"
+    LOCAL_EXPERIMENTS="$REPO_ROOT/experiments"
+    mkdir -p "$LOCAL_EXPERIMENTS"
 
     echo "!cd /content/deep_portfolios && zip -r $REMOTE_ZIP results/" | colab exec --timeout 0 -s "$SESSION"
-    LOCAL_ZIP="$LOCAL_DEST/$(basename "$REMOTE_ZIP")"
+    LOCAL_ZIP="$LOCAL_EXPERIMENTS/$(basename "$REMOTE_ZIP")"
     echo "Downloading results to $LOCAL_ZIP..."
     colab download -s "$SESSION" "$REMOTE_ZIP" "$LOCAL_ZIP"
 
-    echo "Extracting downloaded results into $LOCAL_DEST..."
-    unzip -q -o "$LOCAL_ZIP" -d "$LOCAL_DEST" || true
+    echo "Extracting downloaded results into $REPO_ROOT/results..."
+    unzip -q -o "$LOCAL_ZIP" -d "$REPO_ROOT" || true
 
     # Export Colab's native session event history
-    LOG_FILE="$LOCAL_DEST/colab_${EXPERIMENT}_session_log.md"
+    LOG_FILE="$LOCAL_EXPERIMENTS/colab_${EXPERIMENT}_session_log.md"
     echo "Exporting Colab session event log to $LOG_FILE..."
     colab log -s "$SESSION" -o "$LOG_FILE" 2>/dev/null || true
 

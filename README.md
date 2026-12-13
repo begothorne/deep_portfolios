@@ -92,7 +92,7 @@ Other useful options are available on both runners:
 - `--status`, `--url`, `--stop`: check, print the browser URL for, or stop the named session.
 - `--verbose` / `-v`: enable extended Colab CLI debug logging; concise logging is the default.
 
-The downloaded result files go under `results/`; the runners also attempt to export the Colab session log there.
+The downloaded ZIP archives and Colab session logs go under `experiments/`. The runners extract result files into `results/<experiment>/`.
 
 ### Colab CLI vs. browser with prepaid compute units
 

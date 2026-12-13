@@ -208,16 +208,16 @@ def local_orchestrator_workflow(args: argparse.Namespace) -> None:
             zip_cmd = f'echo "!cd /content/deep_portfolios && zip -r {remote_zip} results/" | {colab_bin} exec --timeout 0 -s {session}'
             run_cmd(zip_cmd, shell=True)
 
-            local_results_dir = repo_root / "results"
-            local_results_dir.mkdir(parents=True, exist_ok=True)
-            local_zip = local_results_dir / f"results_{experiment}_{timestamp}.zip"
+            experiments_dir = repo_root / "experiments"
+            experiments_dir.mkdir(parents=True, exist_ok=True)
+            local_zip = experiments_dir / f"results_{experiment}_{timestamp}.zip"
 
             print(f"Downloading to {local_zip}...")
             run_cmd([colab_bin, "download", "-s", session, remote_zip, str(local_zip)])
-            shutil.unpack_archive(local_zip, local_results_dir)
+            shutil.unpack_archive(local_zip, repo_root)
 
             # Export Colab's native session event history
-            log_file = local_results_dir / f"colab_{experiment}_session_log.md"
+            log_file = experiments_dir / f"colab_{experiment}_session_log.md"
             print(f"Exporting Colab session event log to {log_file}...")
             subprocess.run([colab_bin, "log", "-s", session, "-o", str(log_file)], check=False)
 
