@@ -89,7 +89,7 @@ The objectives are:
 
 | Function | Excess and margin | Loss |
 | --- | --- | --- |
-| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = \texttt{margin\_fraction}$ | $H(e_S,m_S)$ |
+| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q}), m_S = \texttt{margin\_fraction}$ | H(e_S,m_S)$ |
 | `ReturnLoss` | $e_C = \sum_{b=1}^{B}p_b-\sum_{b=1}^{B}q_b$, $m_C = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_C,m_C)$ |
 | `VolLoss` | $e_V = \sigma_{\varepsilon}(\mathbf{q})-\sigma_{\varepsilon}(\mathbf{p})$, $m_V = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_V,m_V)$ |
 | `ARLoss` | $e_A = \bar{p}-\bar{q}$, $m_A = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_A,m_A)$ |

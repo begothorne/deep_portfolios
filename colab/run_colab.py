@@ -214,7 +214,9 @@ def local_orchestrator_workflow(args: argparse.Namespace) -> None:
 
             print(f"Downloading to {local_zip}...")
             run_cmd([colab_bin, "download", "-s", session, remote_zip, str(local_zip)])
-            shutil.unpack_archive(local_zip, repo_root)
+            results_dir = experiments_dir / local_zip.stem
+            results_dir.mkdir(parents=True, exist_ok=True)
+            shutil.unpack_archive(local_zip, results_dir)
 
             # Export Colab's native session event history
             log_file = experiments_dir / f"colab_{experiment}_session_log.md"
