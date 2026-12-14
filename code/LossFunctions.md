@@ -97,7 +97,7 @@ The objectives are:
 The benchmark margin hyperparameter is
 
 $$
-\alpha = \texttt{benchmark\_margin\_fraction},
+\alpha = \texttt{benchmark\textunderscore margin\textunderscore fraction},
 \qquad
 \alpha_{\mathrm{default}} = 0.05.
 $$
