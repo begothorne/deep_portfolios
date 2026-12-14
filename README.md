@@ -10,17 +10,19 @@ Both pipelines optimize portfolio weights end-to-end under multiple objective fu
 ## Repository layout
 
 - [code](code): modular experiment code
-	- [code/architectures.py](code/architectures.py): MLP and attention architectures
+	- [code/architectures.py](code/architectures.py): shared MLP, attention, and time-series architectures
 	- [code/data_preprocessing.py](code/data_preprocessing.py): data loading, splitting, windowing, loaders
 	- [code/ss_loss_functions.py](code/ss_loss_functions.py): self-supervised portfolio loss functions
 	- [code/u_loss_functions.py](code/u_loss_functions.py): unsupervised portfolio loss functions
+	- [code/LossFunctions.md](code/LossFunctions.md): equations, sign conventions, and loss hyperparameters
 	- [code/training.py](code/training.py): optimization, deterministic training, training loop, loss factory
 	- [code/classical_portfolios.py](code/classical_portfolios.py): Min-Var and Max-Div strategies
 	- [code/evaluation.py](code/evaluation.py): metrics, plots, statistical tests, table export
 	- [code/run_mlp.py](code/run_mlp.py): full MLP experiment runner
 	- [code/run_attention.py](code/run_attention.py): full Attention experiment runner
-- [notebooks](notebooks): original research notebooks
+- [notebooks](notebooks): research notebooks that import the shared architectures and losses from `code`
 - [notebooks/data](notebooks/data): sample input data (including `portfolio_data.csv`)
+- [tests](tests): focused unit tests for loss-function behavior
 - [colab](colab): remote execution scripts for Google Colab via Colab CLI
 	- [colab/run_colab.sh](colab/run_colab.sh): Bash orchestrator for provisioning GPU instances, syncing workspace, running experiments, and retrieving results
 	- [colab/run_colab.py](colab/run_colab.py): Python orchestrator and Colab entrypoint
@@ -49,6 +51,31 @@ Results are written to:
 
 - [results/mlp](results/mlp)
 - [results/attention](results/attention)
+
+### Tests
+
+With the project's Python environment and PyTorch available, run the focused
+unit tests from the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The loss regression tests cover portfolio-return aggregation, objective signs,
+benchmark hinges and margins, finite values and gradients, input-shape
+validation, and loss-factory configuration.
+
+### Loss functions
+
+All losses first sum weighted asset returns across assets to form one portfolio
+return per batch sample. The `_u` losses optimize the portfolio metric directly;
+the unsuffixed losses compare the model with an equal-weight benchmark using a
+margin hinge. The default margin is `0.05` and can be changed through
+`TrainConfig.benchmark_margin_fraction`. For Sharpe, it is an additive Sharpe
+margin; for return and volatility, it is scaled by benchmark volatility. With
+the current one-day target, `ReturnLoss` and `ARLoss` (and their `_u`
+counterparts) implement identical objectives. See
+[code/LossFunctions.md](code/LossFunctions.md) for the equations and details.
 
 ### Device support
 
