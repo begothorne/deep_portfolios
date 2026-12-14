@@ -61,6 +61,86 @@ class AttentionMLP(nn.Module):
         return torch.softmax(y, dim=-1)
 
 
+class MLPWithHiddenLayer(nn.Module):
+    def __init__(self, seq_length: int, n_features: int, y_dim: int) -> None:
+        super().__init__()
+        self.fc = nn.Sequential(
+            nn.Linear(seq_length * n_features, 4),
+            nn.ReLU(),
+            nn.Linear(4, y_dim),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = torch.flatten(x, start_dim=1)
+        return torch.softmax(self.fc(x), dim=1)
+
+
+class LSTMWrapper(nn.Module):
+    def __init__(self, input_size: int, hidden_size: int) -> None:
+        super().__init__()
+        self.lstm = nn.LSTM(input_size, hidden_size, batch_first=True)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        output, _ = self.lstm(x)
+        return output
+
+
+class SeqMLP(nn.Module):
+    def __init__(self, seq_length: int, n_features: int, y_dim: int) -> None:
+        super().__init__()
+        self.fc = nn.Sequential(
+            LSTMWrapper(seq_length * n_features, 64),
+            nn.ReLU(),
+            nn.Linear(64, y_dim),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = torch.flatten(x, start_dim=1)
+        return torch.softmax(self.fc(x), dim=1)
+
+
+class SeqLSTM(nn.Module):
+    def __init__(self, seq_length: int, n_features: int, y_dim: int) -> None:
+        super().__init__()
+        self.fc = nn.Sequential(
+            LSTMWrapper(n_features, 64),
+            nn.ReLU(),
+            nn.Linear(64, y_dim),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.fc(x)
+        return torch.softmax(torch.sum(x, dim=1), dim=1)
+
+
+class TimeSeriesAttention(nn.Module):
+    def __init__(self, input_dim: int) -> None:
+        super().__init__()
+        self.feature_size = input_dim
+        self.query = nn.Linear(input_dim, input_dim)
+        self.key = nn.Linear(input_dim, input_dim)
+        self.value = nn.Linear(input_dim, input_dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        keys = self.key(x)
+        queries = self.query(x)
+        values = self.value(x)
+        scores = torch.matmul(queries, keys.transpose(-2, -1)) / (self.feature_size**0.5)
+        attention_weights = torch.softmax(scores, dim=-1)
+        return torch.matmul(values, attention_weights)
+
+
+class TimeSeriesAttentionMLP(nn.Module):
+    def __init__(self, seq_length: int, n_features: int, y_dim: int) -> None:
+        super().__init__()
+        self.fc = nn.Sequential(TimeSeriesAttention(n_features), nn.ReLU())
+        self.lin = nn.Linear(n_features, y_dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.fc(x)
+        return self.lin(x.mean(dim=1))
+
+
 def torch_summarize(model: nn.Module, show_weights: bool = True, show_parameters: bool = True) -> str:
     """
     Pretty summary of trainable parameters.

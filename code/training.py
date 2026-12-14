@@ -13,10 +13,10 @@ from torch.utils.data import DataLoader
 
 try:
     from ss_loss_functions import ARLoss, ReturnLoss, SharpeLoss, VolLoss
-    from u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU, neg_sharpe
+    from u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU
 except ImportError:
     from .ss_loss_functions import ARLoss, ReturnLoss, SharpeLoss, VolLoss
-    from .u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU, neg_sharpe
+    from .u_loss_functions import ARLossU, ReturnLossU, SharpeLossU, VolLossU
 
 
 LOSSES = ["sharpe", "sharpe_u", "creturn", "creturn_u", "vol", "vol_u", "areturn", "areturn_u"]
@@ -31,6 +31,7 @@ class TrainConfig:
     window: int = 20
     horizon: int = 1
     l2_lambda: float = 1e-3
+    benchmark_margin_fraction: float = 0.05
     optimizer_name: str = "Adam"
     min_delta: float = 1e-4
     early_stopping: bool = False
@@ -175,7 +176,7 @@ def select_device(preferred: str | None = None) -> torch.device:
     return torch.device("cpu")
 
 
-def get_loss(criterion: str) -> nn.Module:
+def get_loss(criterion: str, benchmark_margin_fraction: float = 0.05) -> nn.Module:
     mapping = {
         "sharpe": SharpeLoss,
         "sharpe_u": SharpeLossU,
@@ -188,6 +189,8 @@ def get_loss(criterion: str) -> nn.Module:
     }
     if criterion not in mapping:
         raise ValueError(f"Unsupported criterion: {criterion}")
+    if criterion in {"sharpe", "creturn", "vol", "areturn"}:
+        return mapping[criterion](margin_fraction=benchmark_margin_fraction)
     return mapping[criterion]()
 
 
@@ -209,7 +212,7 @@ def train_model(
     experiment_name: str,
     device: torch.device,
 ) -> dict[str, list[float]]:
-    loss_fn = get_loss(criterion)
+    loss_fn = get_loss(criterion, config.benchmark_margin_fraction)
     optimizer = get_optimizer(model, config.optimizer_name, config.learning_rate, config.l2_lambda)
     early_stopper = EarlyStopping(
         savepath=savepath,
