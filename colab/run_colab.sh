@@ -267,8 +267,10 @@ if [[ "$DOWNLOAD_RESULTS" == true ]]; then
     echo "Downloading results to $LOCAL_ZIP..."
     colab download -s "$SESSION" "$REMOTE_ZIP" "$LOCAL_ZIP"
 
-    echo "Extracting downloaded results into $REPO_ROOT/results..."
-    unzip -q -o "$LOCAL_ZIP" -d "$REPO_ROOT" || true
+    LOCAL_RESULTS_DIR="$LOCAL_EXPERIMENTS/$(basename "$LOCAL_ZIP" .zip)"
+    mkdir -p "$LOCAL_RESULTS_DIR"
+    echo "Extracting downloaded results into $LOCAL_RESULTS_DIR..."
+    unzip -q -o "$LOCAL_ZIP" -d "$LOCAL_RESULTS_DIR"
 
     # Export Colab's native session event history
     LOG_FILE="$LOCAL_EXPERIMENTS/colab_${EXPERIMENT}_session_log.md"

@@ -89,17 +89,34 @@ The objectives are:
 
 | Function | Excess and margin | Loss |
 | --- | --- | --- |
-| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = \texttt{margin\_fraction}$ | $H(e_S,m_S)$ |
+| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = \alpha$ | $H(e_S,m_S)$ |
 | `ReturnLoss` | $e_C = \sum_{b=1}^{B}p_b-\sum_{b=1}^{B}q_b$, $m_C = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_C,m_C)$ |
 | `VolLoss` | $e_V = \sigma_{\varepsilon}(\mathbf{q})-\sigma_{\varepsilon}(\mathbf{p})$, $m_V = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_V,m_V)$ |
 | `ARLoss` | $e_A = \bar{p}-\bar{q}$, $m_A = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_A,m_A)$ |
 
-Here $\alpha$ denotes `margin_fraction`. Its default is $0.05$. For `SharpeLoss`, the value is an additive Sharpe-ratio margin of $0.05$ Sharpe
-units. For `ARLoss` and `VolLoss`, it sets the target margin to $5\%$ of the
-equal-weight portfolio's batch volatility. `ReturnLoss` compares cumulative
-excess with the same volatility-based margin, while `ARLoss` compares average
-excess with it. The benchmark volatility used to scale these margins is
+The benchmark margin hyperparameter is
+
+$$
+\alpha = \texttt{benchmark\textunderscore margin\textunderscore fraction},
+\qquad
+\alpha_{\mathrm{default}} = 0.05.
+$$
+
+It is named `margin_fraction` on the loss classes and configured as
+`benchmark_margin_fraction` in `TrainConfig`. It sets how much the model must
+exceed the benchmark target before the hinge loss reaches zero. The Sharpe
+ratio is already normalized by volatility, so its margin is the additive
+Sharpe-ratio difference $m_S=\alpha$ (default $0.05$ Sharpe points). Return
+and volatility are measured in return units, so their margins use
+$\alpha\,\sigma_{\varepsilon}(\mathbf{q})$: this scales the hurdle to the
+benchmark's typical return variability instead of imposing a fixed absolute
+return hurdle across different volatility levels. The benchmark volatility is
 detached from gradient computation.
+
+Thus `ReturnLoss` compares cumulative excess with this volatility-based margin,
+while `ARLoss` compares average excess with it. For `VolLoss`, the same margin
+requires the model volatility to be at most
+$(1-\alpha)\sigma_{\varepsilon}(\mathbf{q})$ for the hinge loss to reach zero.
 
 The cumulative return here uses the same additive convention as the evaluator:
 daily returns are summed, rather than geometrically compounded. `ReturnLoss`
