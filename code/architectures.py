@@ -46,19 +46,57 @@ class MLP(nn.Module):
 
 
 class AttentionMLP(nn.Module):
+    """Portfolio model with per-sample temporal and cross-asset attention."""
+
     def __init__(self, seq_length: int, n_features: int, y_dim: int) -> None:
         super().__init__()
-        self.fc = nn.Sequential(
-            nn.Flatten(),
-            Attention(seq_length * n_features),
-            nn.ReLU(),
-            nn.Linear(seq_length * n_features, y_dim),
-            nn.ReLU(),
-        )
+        if y_dim != n_features:
+            raise ValueError("y_dim must match n_features for portfolio weights")
+
+        self.seq_length = seq_length
+        self.n_features = n_features
+        self.input_projection = nn.Linear(1, n_features)
+        self.time_embedding = nn.Parameter(torch.empty(1, seq_length, 1, n_features))
+        self.asset_embedding = nn.Parameter(torch.empty(1, 1, n_features, n_features))
+        nn.init.normal_(self.time_embedding, std=0.02)
+        nn.init.normal_(self.asset_embedding, std=0.02)
+
+        self.temporal_attention = nn.MultiheadAttention(n_features, num_heads=1, batch_first=True)
+        self.temporal_norm = nn.LayerNorm(n_features)
+        self.asset_attention = nn.MultiheadAttention(n_features, num_heads=1, batch_first=True)
+        self.asset_norm = nn.LayerNorm(n_features)
+        self.asset_score = nn.Linear(n_features, 1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        y = self.fc(x)
-        return torch.softmax(y, dim=-1)
+        if x.ndim != 3 or x.shape[1:] != (self.seq_length, self.n_features):
+            raise ValueError(
+                f"inputs must have shape (batch, {self.seq_length}, {self.n_features})"
+            )
+
+        batch_size = x.shape[0]
+        x = self.input_projection(x.unsqueeze(-1)) + self.time_embedding + self.asset_embedding
+
+        temporal_tokens = x.permute(0, 2, 1, 3).reshape(
+            batch_size * self.n_features, self.seq_length, self.n_features
+        )
+        temporal_output, _ = self.temporal_attention(
+            temporal_tokens, temporal_tokens, temporal_tokens, need_weights=False
+        )
+        temporal_tokens = self.temporal_norm(temporal_tokens + temporal_output)
+
+        asset_tokens = temporal_tokens.reshape(
+            batch_size, self.n_features, self.seq_length, self.n_features
+        ).permute(0, 2, 1, 3).reshape(
+            batch_size * self.seq_length, self.n_features, self.n_features
+        )
+        asset_output, _ = self.asset_attention(asset_tokens, asset_tokens, asset_tokens, need_weights=False)
+        asset_tokens = self.asset_norm(asset_tokens + asset_output)
+
+        asset_features = asset_tokens.reshape(
+            batch_size, self.seq_length, self.n_features, self.n_features
+        ).mean(dim=1)
+        logits = self.asset_score(asset_features).squeeze(-1)
+        return torch.softmax(logits, dim=-1)
 
 
 class MLPWithHiddenLayer(nn.Module):
@@ -127,7 +165,7 @@ class TimeSeriesAttention(nn.Module):
         values = self.value(x)
         scores = torch.matmul(queries, keys.transpose(-2, -1)) / (self.feature_size**0.5)
         attention_weights = torch.softmax(scores, dim=-1)
-        return torch.matmul(values, attention_weights)
+        return torch.matmul(attention_weights, values)
 
 
 class TimeSeriesAttentionMLP(nn.Module):

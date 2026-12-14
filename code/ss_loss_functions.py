@@ -49,8 +49,8 @@ class ReturnLoss(_BenchmarkHingeLoss):
         benchmark_weights = self._benchmark_weights_like(outputs_prev)
         benchmark_returns = portfolio_returns(benchmark_weights, future_rets)
         margin = self.margin_fraction * portfolio_volatility(benchmark_returns).detach()
-        excess_return = model_returns.mean() - benchmark_returns.mean()
-        return self._hinge(excess_return, margin)
+        excess_cumulative_return = model_returns.sum() - benchmark_returns.sum()
+        return self._hinge(excess_cumulative_return, margin)
 
 
 class VolLoss(_BenchmarkHingeLoss):
@@ -65,4 +65,10 @@ class VolLoss(_BenchmarkHingeLoss):
 
 
 class ARLoss(ReturnLoss):
-    pass
+    def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
+        model_returns = portfolio_returns(outputs_prev, future_rets)
+        benchmark_weights = self._benchmark_weights_like(outputs_prev)
+        benchmark_returns = portfolio_returns(benchmark_weights, future_rets)
+        margin = self.margin_fraction * portfolio_volatility(benchmark_returns).detach()
+        excess_average_return = model_returns.mean() - benchmark_returns.mean()
+        return self._hinge(excess_average_return, margin)

@@ -34,10 +34,12 @@ class UnsupervisedLossTests(unittest.TestCase):
         )
         self.portfolio_returns = expected_portfolio_returns(self.weights, self.asset_returns)
 
-    def test_return_losses_reduce_assets_then_average_samples(self) -> None:
-        expected = -self.portfolio_returns.mean()
-        self.assertTrue(torch.allclose(ReturnLossU()(self.weights, self.asset_returns), expected))
-        self.assertTrue(torch.allclose(ARLossU()(self.weights, self.asset_returns), expected))
+    def test_cumulative_and_average_return_losses_use_distinct_reductions(self) -> None:
+        cumulative = -self.portfolio_returns.sum()
+        average = -self.portfolio_returns.mean()
+        self.assertTrue(torch.allclose(ReturnLossU()(self.weights, self.asset_returns), cumulative))
+        self.assertTrue(torch.allclose(ARLossU()(self.weights, self.asset_returns), average))
+        self.assertFalse(torch.allclose(cumulative, average))
 
     def test_volatility_uses_portfolio_returns(self) -> None:
         expected = stable_std(self.portfolio_returns)
@@ -85,7 +87,7 @@ class BenchmarkLossTests(unittest.TestCase):
             self.benchmark_weights, self.asset_returns
         )
 
-    def test_return_hinge_is_positive_at_benchmark_and_pushes_toward_higher_returns(self) -> None:
+    def test_cumulative_return_hinge_uses_cumulative_excess(self) -> None:
         margin_fraction = 0.05
         loss = ReturnLoss(margin_fraction=margin_fraction)(
             self.weights, self.asset_returns
@@ -95,20 +97,27 @@ class BenchmarkLossTests(unittest.TestCase):
         loss.backward()
         self.assertLess(self.weights.grad[:, 0].mean(), self.weights.grad[:, 1].mean())
 
+    def test_cumulative_and_average_hinges_have_distinct_thresholds(self) -> None:
+        weights = torch.tensor([[0.505, 0.495]] * 4)
+        cumulative_loss = ReturnLoss()(weights, self.asset_returns)
+        average_loss = ARLoss()(weights, self.asset_returns)
+        self.assertEqual(cumulative_loss.item(), 0.0)
+        self.assertGreater(average_loss.item(), 0.0)
+
+    def test_average_return_hinge_uses_average_units(self) -> None:
+        margin_fraction = 0.05
+        loss = ARLoss(margin_fraction=margin_fraction)(
+            self.weights, self.asset_returns
+        )
+        expected_margin = margin_fraction * stable_std(self.benchmark_returns)
+        self.assertTrue(torch.allclose(loss, expected_margin))
+
     def test_hinge_has_zero_loss_after_beating_benchmark_by_margin(self) -> None:
         weights = torch.tensor([[1.0, 0.0]] * 4, requires_grad=True)
         loss = ReturnLoss()(weights, self.asset_returns)
         self.assertEqual(loss.item(), 0.0)
         loss.backward()
         self.assertTrue(torch.equal(weights.grad, torch.zeros_like(weights)))
-
-    def test_annual_and_cumulative_return_hinges_match_for_one_day_targets(self) -> None:
-        self.assertTrue(
-            torch.allclose(
-                ReturnLoss()(self.weights, self.asset_returns),
-                ARLoss()(self.weights, self.asset_returns),
-            )
-        )
 
     def test_sharpe_hinge_margin_at_benchmark(self) -> None:
         margin_fraction = 0.05

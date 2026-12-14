@@ -49,14 +49,16 @@ benchmark:
 | Function | Objective |
 | --- | --- |
 | `SharpeLossU` | $-\bar{p}/\sigma_{\varepsilon}(\mathbf{p})$ |
-| `ReturnLossU` | $-\bar{p}$ |
+| `ReturnLossU` | $-\sum_{b=1}^{B}p_b$ |
 | `VolLossU` | $\sigma_{\varepsilon}(\mathbf{p})$ |
 | `ARLossU` | $-\bar{p}$ |
 
 The negative signs for Sharpe and return turn maximization objectives into
-minimization losses. Volatility is minimized directly. `ReturnLossU` and
-`ARLossU` are exactly the same objective for the current one-day targets; no
-separate annualization factor is applied.
+minimization losses. `ReturnLossU` maximizes cumulative return, using the
+project's additive convention, while `ARLossU` maximizes average return.
+Volatility is minimized directly. Since additive cumulative return equals
+$B\bar{p}$, the two unsupervised return losses differ by a batch-size scale and
+therefore have the same maximizing portfolios.
 
 ## Equal-weight benchmark objectives
 
@@ -88,21 +90,31 @@ The objectives are:
 | Function | Excess and margin | Loss |
 | --- | --- | --- |
 | `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = \texttt{margin\_fraction}$ | $H(e_S,m_S)$ |
-| `ReturnLoss` | $e_R = \bar{p}-\bar{q}$, $m_R = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_R,m_R)$ |
+| `ReturnLoss` | $e_C = \sum_{b=1}^{B}p_b-\sum_{b=1}^{B}q_b$, $m_C = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_C,m_C)$ |
 | `VolLoss` | $e_V = \sigma_{\varepsilon}(\mathbf{q})-\sigma_{\varepsilon}(\mathbf{p})$, $m_V = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_V,m_V)$ |
-| `ARLoss` | Same as `ReturnLoss` | Same as `ReturnLoss` |
+| `ARLoss` | $e_A = \bar{p}-\bar{q}$, $m_A = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_A,m_A)$ |
 
-Here $\alpha$ denotes `margin_fraction`. Its default is $0.05$. For
-`SharpeLoss`, the value is an additive Sharpe-ratio margin of $0.05$ Sharpe
-units. For `ReturnLoss` and `VolLoss`, it sets the target margin to $5\%$ of
-the equal-weight portfolio's batch volatility. The benchmark volatility used
-to scale these margins is detached from gradient computation.
+Here $\alpha$ denotes `margin_fraction`. Its default is $0.05$. For `SharpeLoss`, the value is an additive Sharpe-ratio margin of $0.05$ Sharpe
+units. For `ARLoss` and `VolLoss`, it sets the target margin to $5\%$ of the
+equal-weight portfolio's batch volatility. `ReturnLoss` compares cumulative
+excess with the same volatility-based margin, while `ARLoss` compares average
+excess with it. The benchmark volatility used to scale these margins is
+detached from gradient computation.
 
-`ARLoss` inherits the `ReturnLoss` objective, and therefore is exactly the same
-for the current one-day targets. Neither loss compounds returns over a
-multi-day window or applies an annualization factor. Likewise, the benchmark
-hinge is computed over the minibatch; it is not the per-window,
+The cumulative return here uses the same additive convention as the evaluator:
+daily returns are summed, rather than geometrically compounded. `ReturnLoss`
+and `ARLoss` therefore differ by their reduction and the resulting hinge
+threshold; both use the same additive margin. Both compute their statistics over the minibatch of one-day targets;
+neither applies an annualization factor or uses a separate multi-day forward
+window. The benchmark hinge is minibatch-level, not a per-window,
 multi-horizon Sharpe hinge.
+
+While a benchmark hinge is active, its gradient with respect to the model
+parameters matches the corresponding unsupervised objective: the benchmark
+return and volatility are constants with respect to the model weights, so the
+hinge margin shifts the loss value but not its gradient direction. The
+self-supervised and unsupervised models can therefore learn very similar
+portfolios until the benchmark margin is met and the hinge becomes inactive.
 
 The `margin_fraction` parameter must be finite and non-negative. The training
 configuration exposes it as `benchmark_margin_fraction`, also defaulting to
