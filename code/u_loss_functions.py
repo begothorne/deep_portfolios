@@ -44,7 +44,7 @@ class SharpeLossU(nn.Module):
 class ReturnLossU(nn.Module):
     def forward(self, outputs_prev: torch.Tensor, future_rets: torch.Tensor) -> torch.Tensor:
         returns = portfolio_returns(outputs_prev, future_rets)
-        return -torch.mean(returns)
+        return -torch.sum(returns)
 
 
 class VolLossU(nn.Module):

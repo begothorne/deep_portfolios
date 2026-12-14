@@ -123,10 +123,10 @@ def main() -> None:
         output_path=output_dir / f"{base_name}_returns_mlp",
     )
 
-    df_evals = pd.DataFrame(evals).transpose().round(2)
+    df_evals = pd.DataFrame(evals).transpose()
     df_evals = df_evals.sort_values(by=["cumulative_ret", "annual_sharpe", "annual_ret"], ascending=False)
     df_evals.to_csv(output_dir / f"{base_name}_evals_mlp.csv", index=True)
-    (output_dir / f"{base_name}_evals_mlp.tex").write_text(df_evals.to_latex(index=True))
+    (output_dir / f"{base_name}_evals_mlp.tex").write_text(df_evals.round(4).to_latex(index=True))
 
     portfolios = dict(deep_evals)
     portfolios["benchmark"] = np.cumsum(port_ret)

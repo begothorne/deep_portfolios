@@ -10,7 +10,7 @@ Both pipelines optimize portfolio weights end-to-end under multiple objective fu
 ## Repository layout
 
 - [code](code): modular experiment code
-	- [code/architectures.py](code/architectures.py): shared MLP, attention, and time-series architectures
+	- [code/architectures.py](code/architectures.py): shared MLP, factorized temporal/asset attention, and time-series architectures
 	- [code/data_preprocessing.py](code/data_preprocessing.py): data loading, splitting, windowing, loaders
 	- [code/ss_loss_functions.py](code/ss_loss_functions.py): self-supervised portfolio loss functions
 	- [code/u_loss_functions.py](code/u_loss_functions.py): unsupervised portfolio loss functions
@@ -37,6 +37,10 @@ Each runner executes the full workflow:
 4. evaluate on the test period
 5. compare with classical portfolios
 6. save plots, performance tables, and statistical test outputs
+
+`AttentionMLP` applies factorized attention across each sample's time window and
+assets, independently of other samples in a batch. Evaluation CSVs retain full
+precision; the LaTeX summary tables are rounded to four decimal places.
 
 ## Quick start
 
@@ -70,11 +74,13 @@ validation, and loss-factory configuration.
 All losses first sum weighted asset returns across assets to form one portfolio
 return per batch sample. The `_u` losses optimize the portfolio metric directly;
 the unsuffixed losses compare the model with an equal-weight benchmark using a
-margin hinge. The default margin is `0.05` and can be changed through
-`TrainConfig.benchmark_margin_fraction`. For Sharpe, it is an additive Sharpe
-margin; for return and volatility, it is scaled by benchmark volatility. With
-the current one-day target, `ReturnLoss` and `ARLoss` (and their `_u`
-counterparts) implement identical objectives. See
+margin hinge. `creturn` maximizes the sum of batch portfolio returns using the
+evaluator's additive cumulative-return convention; `areturn` maximizes their
+average. `sharpe` maximizes the batch Sharpe ratio, while `vol` minimizes
+portfolio volatility. The default benchmark margin is `0.05` and can be changed
+through `TrainConfig.benchmark_margin_fraction`. Return and volatility margins
+are based on benchmark volatility; `creturn` compares cumulative excess while
+`areturn` compares average excess against that margin. See
 [code/LossFunctions.md](code/LossFunctions.md) for the equations and details.
 
 ### Device support
