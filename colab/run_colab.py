@@ -51,7 +51,7 @@ def run_cmd(
     )
 
 
-def remote_in_colab_workflow(experiment: str) -> None:
+def remote_in_colab_workflow(experiment: str, seed: int) -> None:
     """Workflow executed when running directly on the Colab VM."""
     print(f"=== Running experiment '{experiment}' inside Colab ===")
     repo_root = Path("/content/deep_portfolios")
@@ -67,7 +67,7 @@ def remote_in_colab_workflow(experiment: str) -> None:
     if not script.exists():
         raise FileNotFoundError(f"Experiment script not found: {script}")
 
-    run_cmd([sys.executable, str(script)], check=True)
+    run_cmd([sys.executable, str(script), "--seed", str(seed)], check=True)
     print("=== Colab remote execution completed ===")
 
 
@@ -192,7 +192,7 @@ def local_orchestrator_workflow(args: argparse.Namespace) -> None:
             env_prefix = "DEVICE=cpu "
 
         exec_cmd = (
-            f'echo "!cd /content/deep_portfolios && {env_prefix}python code/run_{experiment}.py" | '
+            f'echo "!cd /content/deep_portfolios && {env_prefix}python code/run_{experiment}.py --seed {args.seed}" | '
             f'{colab_bin} exec --timeout 0 -s {session}'
         )
         run_cmd(exec_cmd, shell=True)
@@ -204,13 +204,13 @@ def local_orchestrator_workflow(args: argparse.Namespace) -> None:
             print(f"\n=== [{time.strftime('%T')}] 6. Downloading results & session log ===")
             t0 = time.time()
             timestamp = time.strftime("%Y%m%d_%H%M%S")
-            remote_zip = f"/content/results_{experiment}_{timestamp}.zip"
+            remote_zip = f"/content/results_{experiment}_seed{args.seed}_{timestamp}.zip"
             zip_cmd = f'echo "!cd /content/deep_portfolios && zip -r {remote_zip} results/" | {colab_bin} exec --timeout 0 -s {session}'
             run_cmd(zip_cmd, shell=True)
 
             experiments_dir = repo_root / "experiments"
             experiments_dir.mkdir(parents=True, exist_ok=True)
-            local_zip = experiments_dir / f"results_{experiment}_{timestamp}.zip"
+            local_zip = experiments_dir / f"results_{experiment}_seed{args.seed}_{timestamp}.zip"
 
             print(f"Downloading to {local_zip}...")
             run_cmd([colab_bin, "download", "-s", session, remote_zip, str(local_zip)])
@@ -257,6 +257,12 @@ def main() -> None:
         choices=["mlp", "attention"],
         default="mlp",
         help="Experiment to run (default: mlp)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed passed to the experiment (default: 42)",
     )
     parser.add_argument(
         "-g",
@@ -316,7 +322,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if is_running_in_colab():
-        remote_in_colab_workflow(args.experiment)
+        remote_in_colab_workflow(args.experiment, args.seed)
     else:
         local_orchestrator_workflow(args)
 

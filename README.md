@@ -15,12 +15,13 @@ Both pipelines optimize portfolio weights end-to-end under multiple objective fu
 	- [code/ss_loss_functions.py](code/ss_loss_functions.py): self-supervised portfolio loss functions
 	- [code/u_loss_functions.py](code/u_loss_functions.py): unsupervised portfolio loss functions
 	- [code/LossFunctions.md](code/LossFunctions.md): equations, sign conventions, and loss hyperparameters
+	- [code/HyperParams.md](code/HyperParams.md): shared defaults and experiment-specific parameter values
 	- [code/training.py](code/training.py): optimization, deterministic training, training loop, loss factory
 	- [code/classical_portfolios.py](code/classical_portfolios.py): Min-Var and Max-Div strategies
 	- [code/evaluation.py](code/evaluation.py): metrics, plots, statistical tests, table export
 	- [code/run_mlp.py](code/run_mlp.py): full MLP experiment runner
 	- [code/run_attention.py](code/run_attention.py): full Attention experiment runner
-- [notebooks](notebooks): research notebooks that import the shared architectures and losses from `code`
+- [notebooks](notebooks): research notebooks that import shared implementations from `code`, alongside notebook-specific analyses
 - [notebooks/data](notebooks/data): sample input data (including `portfolio_data.csv`)
 - [tests](tests): focused unit tests for loss-function behavior
 - [colab](colab): remote execution scripts for Google Colab via Colab CLI
@@ -48,8 +49,9 @@ precision; the LaTeX summary tables are rounded to four decimal places.
 
 From the repository root:
 
-- run MLP experiment: `python code/run_mlp.py`
-- run Attention experiment: `python code/run_attention.py`
+- run MLP experiment: `python code/run_mlp.py` (default seed: 42)
+- run Attention experiment: `python code/run_attention.py` (default seed: 42)
+- override the seed: `python code/run_mlp.py --seed 123`
 
 Results are written to:
 
@@ -107,6 +109,7 @@ The CLI scripts provision a runtime, transfer the repository, run the experiment
 # NVIDIA GPU or CPU
 ./colab/run_colab.sh --gpu L4 --experiment attention
 ./colab/run_colab.sh --cpu --experiment mlp
+./colab/run_colab.sh --gpu L4 --experiment attention --seed 123
 
 # Enable verbose Colab CLI logging (off by default)
 ./colab/run_colab.sh --verbose --tpu v5e1 --experiment mlp
@@ -116,7 +119,11 @@ Equivalent Python entrypoint:
 ```bash
 python colab/run_colab.py --tpu v5e1 --experiment mlp
 python colab/run_colab.py --gpu L4 --experiment attention
+python colab/run_colab.py --gpu L4 --experiment attention --seed 123
 ```
+
+The Colab wrappers default to seed `42`; downloaded ZIP files and extracted
+folders include the seed in their names.
 
 Other useful options are available on both runners:
 

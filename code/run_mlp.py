@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -32,12 +33,11 @@ def resolve_data_path(repo_root: Path) -> Path:
     raise FileNotFoundError("Could not find portfolio_data.csv in notebooks/data or financial_data")
 
 
-def main() -> None:
+def main(seed: int = 42) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     output_dir = repo_root / "results" / "mlp"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    seed = 42
     make_deterministic(seed)
 
     config = TrainConfig(
@@ -141,4 +141,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run the MLP portfolio experiment.")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed (default: 42)")
+    main(seed=parser.parse_args().seed)

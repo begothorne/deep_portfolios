@@ -9,6 +9,7 @@ TPU=""
 USE_CPU=false
 SESSION="deep-portfolios"
 EXPERIMENT="mlp"  # 'mlp' or 'attention'
+SEED=42
 KEEP_SESSION=false
 DOWNLOAD_RESULTS=true
 STOP_ONLY=false
@@ -24,6 +25,7 @@ Run deep_portfolios experiments remotely on Google Colab via the colab CLI.
 
 Options:
   -e, --experiment <mlp|attention>  Experiment to run (default: mlp)
+      --seed <INTEGER>              Random seed (default: 42)
   -g, --gpu <GPU>                   GPU accelerator (e.g. L4, T4, A100)
       --tpu <TPU>                   TPU accelerator (e.g. v5e1, v6e1)
       --cpu                         Run on CPU runtime instead of GPU/TPU
@@ -40,6 +42,7 @@ Examples:
   $(basename "$0") --gpu L4 --experiment mlp
   $(basename "$0") --tpu v5e1 --experiment mlp
   $(basename "$0") --cpu --experiment mlp
+  $(basename "$0") --gpu L4 --experiment attention --seed 123
   $(basename "$0") -v --gpu L4 --experiment mlp
   $(basename "$0") --status
   $(basename "$0") --stop
@@ -51,6 +54,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -e|--experiment)
             EXPERIMENT="$2"
+            shift 2
+            ;;
+        --seed)
+            SEED="$2"
             shift 2
             ;;
         -g|--gpu)
@@ -110,6 +117,11 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ ! "$SEED" =~ ^-?[0-9]+$ ]]; then
+    echo "Error: --seed must be an integer." >&2
+    exit 2
+fi
 
 # Ensure colab CLI is available
 if ! command -v colab >/dev/null 2>&1; then
@@ -249,7 +261,7 @@ if [[ -n "$TPU" ]]; then
 elif [[ "$USE_CPU" == true ]]; then
     ENV_PREFIX="DEVICE=cpu "
 fi
-echo "!cd /content/deep_portfolios && ${ENV_PREFIX}python $SCRIPT_PATH" | colab exec --timeout 0 -s "$SESSION"
+echo "!cd /content/deep_portfolios && ${ENV_PREFIX}python $SCRIPT_PATH --seed $SEED" | colab exec --timeout 0 -s "$SESSION"
 T1=$(date +%s)
 EXEC_TIME=$((T1 - T0))
 echo "--> Experiment execution completed in ${EXEC_TIME}s."
@@ -258,7 +270,7 @@ record_step "Experiment execution ($EXPERIMENT)" "$EXEC_TIME"
 if [[ "$DOWNLOAD_RESULTS" == true ]]; then
     echo -e "\n=== [$(date +'%T')] 6. Archiving and downloading results & session log ==="
     T0=$(date +%s)
-    REMOTE_ZIP="/content/results_${EXPERIMENT}_$(date +%Y%m%d_%H%M%S).zip"
+    REMOTE_ZIP="/content/results_${EXPERIMENT}_seed${SEED}_$(date +%Y%m%d_%H%M%S).zip"
     LOCAL_EXPERIMENTS="$REPO_ROOT/experiments"
     mkdir -p "$LOCAL_EXPERIMENTS"
 
