@@ -70,14 +70,23 @@ $$
 q_b = \sum_{i=1}^{N}\bar{w}_i r_{b,i}.
 $$
 
-For any measured excess $e$ and margin $m$, the hinge penalty is
+### Smooth-margin active objective with asymmetric continuous penalty
+
+The legacy implementation used a piecewise-linear hard ReLU hinge $H(e,m) = \max(0, m - e)$
+(preserved in `code/ss_loss_functions_hinge.py` and documented in `code/LossFunctions_hinge.md`).
+The hard hinge suffered from two critical pathologies:
+1. **Gradient starvation**: As soon as the model meets the margin threshold ($e \ge m$), the loss hits zero and the gradient vanishes ($\nabla_{\mathbf{w}} \mathcal{L} = \mathbf{0}$), terminating any incentive to generate additional outperformance.
+2. **The $1/N$ anchor trap**: At zero excess ($e = 0$, equal weighting), noisy daily returns were overpowered by L2 weight decay, locking networks into identical $1/N$ allocations across seeds.
+
+To solve both issues, the benchmark objectives implement a **smooth-margin asymmetric penalty**:
 
 $$
-H(e,m) = \max(0,m-e).
+\mathcal{L}_{\mathrm{smooth}}(e, m; \alpha_{\mathrm{reward}}) = \mathrm{softplus}(m - e) - \alpha_{\mathrm{reward}} \cdot e
 $$
 
-Consequently, a loss is zero when the model exceeds its benchmark target by at
-least the configured margin. Define the stabilized batch Sharpe measure as
+where $\mathrm{softplus}(x) = \log(1 + e^x)$ provides $C^1$ continuous differentiability everywhere, and $\alpha_{\mathrm{reward}} \ge 0$ (default $0.1$) provides an active, non-vanishing outperformance gradient.
+
+Define the stabilized batch Sharpe measure as:
 
 $$
 S(\mathbf{x}) =
@@ -89,51 +98,37 @@ The objectives are:
 
 | Function | Excess and margin | Loss |
 | --- | --- | --- |
-| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = \alpha$ | $H(e_S,m_S)$ |
-| `ReturnLoss` | $e_C = \sum_{b=1}^{B}p_b-\sum_{b=1}^{B}q_b$, $m_C = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_C,m_C)$ |
-| `VolLoss` | $e_V = \sigma_{\varepsilon}(\mathbf{q})-\sigma_{\varepsilon}(\mathbf{p})$, $m_V = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_V,m_V)$ |
-| `ARLoss` | $e_A = \bar{p}-\bar{q}$, $m_A = \alpha\,\sigma_{\varepsilon}(\mathbf{q})$ | $H(e_A,m_A)$ |
+| `SharpeLoss` | $e_S = S(\mathbf{p})-S(\mathbf{q})$, $m_S = m_{\mathrm{frac}}$ | $\mathcal{L}_{\mathrm{smooth}}(e_S, m_S; \alpha_{\mathrm{reward}})$ |
+| `ReturnLoss` | $e_C = \sum_{b=1}^{B}p_b-\sum_{b=1}^{B}q_b$, $m_C = m_{\mathrm{frac}}\,\sigma_{\varepsilon}(\mathbf{q})$ | $\mathcal{L}_{\mathrm{smooth}}(e_C, m_C; \alpha_{\mathrm{reward}})$ |
+| `VolLoss` | $e_V = \sigma_{\varepsilon}(\mathbf{q})-\sigma_{\varepsilon}(\mathbf{p})$, $m_V = m_{\mathrm{frac}}\,\sigma_{\varepsilon}(\mathbf{q})$ | $\mathcal{L}_{\mathrm{smooth}}(e_V, m_V; \alpha_{\mathrm{reward}})$ |
+| `ARLoss` | $e_A = \bar{p}-\bar{q}$, $m_A = m_{\mathrm{frac}}\,\sigma_{\varepsilon}(\mathbf{q})$ | $\mathcal{L}_{\mathrm{smooth}}(e_A, m_A; \alpha_{\mathrm{reward}})$ |
 
-The benchmark margin hyperparameter is
+### Hyperparameters
+
+The benchmark margin hyperparameter is:
 
 $$
-\alpha = \texttt{benchmark\textunderscore margin\textunderscore fraction},
+m_{\mathrm{frac}} = \texttt{benchmark\textunderscore margin\textunderscore fraction},
 \qquad
-\alpha_{\mathrm{default}} = 0.05.
+m_{\mathrm{frac, default}} = 0.05.
 $$
 
 It is named `margin_fraction` on the loss classes and configured as
-`benchmark_margin_fraction` in `TrainConfig`. It sets how much the model must
-exceed the benchmark target before the hinge loss reaches zero. The Sharpe
-ratio is already normalized by volatility, so its margin is the additive
-Sharpe-ratio difference $m_S=\alpha$ (default $0.05$ Sharpe points). Return
-and volatility are measured in return units, so their margins use
-$\alpha\,\sigma_{\varepsilon}(\mathbf{q})$: this scales the hurdle to the
-benchmark's typical return variability instead of imposing a fixed absolute
-return hurdle across different volatility levels. The benchmark volatility is
-detached from gradient computation.
+`benchmark_margin_fraction` in `TrainConfig`.
 
-Thus `ReturnLoss` compares cumulative excess with this volatility-based margin,
-while `ARLoss` compares average excess with it. For `VolLoss`, the same margin
-requires the model volatility to be at most
-$(1-\alpha)\sigma_{\varepsilon}(\mathbf{q})$ for the hinge loss to reach zero.
+The outperformance reward slope hyperparameter is:
 
-The cumulative return here uses the same additive convention as the evaluator:
-daily returns are summed, rather than geometrically compounded. `ReturnLoss`
-and `ARLoss` therefore differ by their reduction and the resulting hinge
-threshold; both use the same additive margin. Both compute their statistics over the minibatch of one-day targets;
-neither applies an annualization factor or uses a separate multi-day forward
-window. The benchmark hinge is minibatch-level, not a per-window,
-multi-horizon Sharpe hinge.
+$$
+\alpha_{\mathrm{reward}} = \texttt{alpha},
+\qquad
+\alpha_{\mathrm{reward, default}} = 0.1.
+$$
 
-While a benchmark hinge is active, its gradient with respect to the model
-parameters matches the corresponding unsupervised objective: the benchmark
-return and volatility are constants with respect to the model weights, so the
-hinge margin shifts the loss value but not its gradient direction. The
-self-supervised and unsupervised models can therefore learn very similar
-portfolios until the benchmark margin is met and the hinge becomes inactive.
+It ensures that when the portfolio exceeds the benchmark hurdle ($e > m$), the gradient remains active with constant magnitude $-\alpha_{\mathrm{reward}}$, continuously rewarding the network for generating alpha, higher Sharpe ratios, or lower volatility.
 
-The `margin_fraction` parameter must be finite and non-negative. The training
-configuration exposes it as `benchmark_margin_fraction`, also defaulting to
-$0.05$, and passes it to the benchmark objectives. It does not affect the
-unsupervised objectives.
+The Sharpe ratio is already normalized by volatility, so its margin is the additive Sharpe-ratio difference $m_S = m_{\mathrm{frac}}$ (default $0.05$ Sharpe points). Return and volatility are measured in return units, so their margins use $m_{\mathrm{frac}}\,\sigma_{\varepsilon}(\mathbf{q})$: this scales the hurdle to the benchmark's typical return variability instead of imposing a fixed absolute return hurdle across different volatility levels. The benchmark volatility is detached from gradient computation.
+
+`ReturnLoss` compares cumulative excess with this volatility-based margin, while `ARLoss` compares average excess with it. For `VolLoss`, $e_V = \sigma_{\varepsilon}(\mathbf{q}) - \sigma_{\varepsilon}(\mathbf{p})$ measures the reduction in volatility relative to the benchmark; positive values indicate lower model risk.
+
+The cumulative return uses the project's additive convention (sum of daily returns). Both `ReturnLoss` and `ARLoss` compute their statistics over the minibatch of one-day targets; neither applies an annualization factor. The benchmark evaluation is minibatch-level.
+
